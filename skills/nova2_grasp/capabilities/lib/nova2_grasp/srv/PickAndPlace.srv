@@ -1,8 +1,0 @@
-string object
-string backend
-string plan_id
-string destination
----
-bool ok
-string message
-string result_json

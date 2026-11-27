@@ -13,3 +13,6 @@ capabilities:
   - {name: robonix/primitive/orbbec_camera/get_state, path: capabilities/get_state.v1.toml, transport: mcp}
   - {name: robonix/primitive/orbbec_camera/snapshot, path: capabilities/snapshot.v1.toml, transport: mcp}
   - {name: robonix/primitive/orbbec_camera/camera_info, path: capabilities/camera_info.v1.toml, transport: mcp}
+  - name: robonix/primitive/camera/calibrated_snapshot
+    path: capabilities/calibrated_snapshot.pick.v1.toml
+    transport: mcp

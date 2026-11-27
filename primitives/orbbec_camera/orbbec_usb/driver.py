@@ -41,6 +41,11 @@ async def camera_info(req:CameraInfo_Request)->CameraInfo_Response:
     return await invoke(CameraInfo_Response,'camera_info')
 
 
+@provider.mcp("robonix/primitive/camera/calibrated_snapshot")
+async def pick_calibrated_snapshot(req: Snapshot_Request) -> Snapshot_Response:
+    return await invoke(Snapshot_Response, 'snapshot')
+
+
 @provider.on_init
 def initialize(config):
     global controller

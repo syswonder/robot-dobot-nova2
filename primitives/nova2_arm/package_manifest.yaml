@@ -21,3 +21,24 @@ capabilities:
   - {name: robonix/primitive/dobot_nova2/motion_status, path: capabilities/motion_status.v1.toml}
   - {name: robonix/primitive/dobot_nova2/forward_kinematics, path: capabilities/forward_kinematics.v1.toml}
   - {name: robonix/primitive/dobot_nova2/inverse_kinematics, path: capabilities/inverse_kinematics.v1.toml}
+  - name: robonix/primitive/arm/state
+    path: capabilities/state.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/check_pose
+    path: capabilities/check_pose.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/native_move_pose
+    path: capabilities/native_move_pose.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/native_move_joints
+    path: capabilities/native_move_joints.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/native_motion_status
+    path: capabilities/native_motion_status.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/stop_motion
+    path: capabilities/stop_motion.pick.v1.toml
+    transport: mcp
+  - name: robonix/primitive/arm/arm_capabilities
+    path: capabilities/arm_capabilities.pick.v1.toml
+    transport: mcp

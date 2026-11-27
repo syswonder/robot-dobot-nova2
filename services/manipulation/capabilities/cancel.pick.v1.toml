@@ -1,0 +1,11 @@
+[contract]
+id = "robonix/service/manipulation/cancel"
+version = "1"
+kind = "service"
+idl = "pick_pilot/srv/Exchange.srv"
+
+[mode]
+type = "rpc"
+
+[semantics]
+user_invocable = false

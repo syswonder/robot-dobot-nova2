@@ -1,0 +1,11 @@
+[contract]
+id = "robonix/primitive/arm/stop_motion"
+version = "1"
+kind = "primitive"
+idl = "nova2/srv/Stop.srv"
+
+[mode]
+type = "rpc"
+
+[semantics]
+user_invocable = false

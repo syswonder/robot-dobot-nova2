@@ -59,9 +59,9 @@ V3 SDK supports 3.5.5.0+). `protocol: v4` requires V4-compatible firmware
 fallback or movement retry is performed.
 
 
-## Nova2 vision grasp skill
+## Visual grasping
 
-`skills/nova2_grasp` is a new MIT implementation for this deployment. Its capability grouping
+`skills/pick`, the grasping services and their shared implementation use MIT. Their capability grouping
 and perception/action workflow were informed by the public Robonix packages
 [skill-qmzs-grasp-rbnx](https://github.com/syswonder/skill-qmzs-grasp-rbnx) and
 [skill-vertical-grasp-object-rbnx](https://github.com/syswonder/skill-vertical-grasp-object-rbnx)

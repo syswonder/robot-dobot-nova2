@@ -1,0 +1,11 @@
+[contract]
+id = "robonix/primitive/camera/calibrated_snapshot"
+version = "1"
+kind = "primitive"
+idl = "orbbec_usb/srv/Snapshot.srv"
+
+[mode]
+type = "rpc"
+
+[semantics]
+user_invocable = false

@@ -1,0 +1,44 @@
+manifestVersion: 1
+package:
+  name: robonix.service.manipulation
+  version: 0.1.0
+  description: Validate workcell targets and execute motion using the configured arm provider.
+  tags: [service, manipulation]
+  maintainers:
+    - Chenyantt <101006730+Chenyantt@users.noreply.github.com>
+  license: MIT
+build: bash ../../scripts/build_pick_component.sh
+start: bash ../../scripts/start_pick_component.sh manipulation
+capabilities:
+  - name: robonix/service/manipulation/inspect
+    path: capabilities/inspect.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/plan_motion
+    path: capabilities/plan_motion.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/move_to_pose
+    path: capabilities/move_to_pose.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/move_to_joints
+    path: capabilities/move_to_joints.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/move_to_named
+    path: capabilities/move_to_named.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/status
+    path: capabilities/status.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/stop
+    path: capabilities/stop.pick.v1.toml
+    transport: mcp
+  - name: robonix/service/manipulation/cancel
+    path: capabilities/cancel.pick.v1.toml
+    transport: mcp
+depends:
+  - name: robonix/primitive/arm/arm_capabilities
+  - name: robonix/primitive/arm/state
+  - name: robonix/primitive/arm/check_pose
+  - name: robonix/primitive/arm/native_move_pose
+  - name: robonix/primitive/arm/native_move_joints
+  - name: robonix/primitive/arm/native_motion_status
+  - name: robonix/primitive/arm/stop_motion

@@ -10,3 +10,4 @@ config:
   default_velocity_percent: {type: int, default: 10, description: Default joint or linear velocity percentage.}
   max_velocity_percent: {type: int, default: 20, description: Maximum allowed joint or linear velocity percentage.}
   acceleration_percent: {type: int, default: 10, description: Per-motion acceleration percentage.}
+  pick_trial: {type: bool, default: false, description: Route motion writes through the pick trial adapter.}

@@ -12,3 +12,4 @@ config:
   max_force_percent: {type: int, default: 50, description: Reject target force above this ceiling 1..100.}
   motion_enabled: {type: bool, default: true, description: Allow explicit gripper commands; startup remains read-only.}
   position_control_enabled: {type: bool, default: false, description: Optional raw position mode after manual direction/endpoint checks.}
+  pick_trial: {type: bool, default: false, description: Route gripper writes through the pick trial adapter.}

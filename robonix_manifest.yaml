@@ -3,7 +3,7 @@ name: dobot-nova2
 catalog:
   name: robonix.robot.dobot.nova2
   version: 0.1.0
-  description: Dobot Nova2 V3 TCP arm, TG-9801 RS485 gripper and Orbbec SDK USB camera with calibrated vision grasp.
+  description: Dobot Nova2 V3 TCP arm, TG-9801 RS485 gripper and Orbbec SDK USB camera with shared pick and place services.
   tags: [robot, deploy, manipulator, dobot, nova2]
   maintainers:
     - Chenyantt <101006730+Chenyantt@users.noreply.github.com>
@@ -47,6 +47,7 @@ primitive:
       default_velocity_percent: 10
       max_velocity_percent: 80
       acceleration_percent: 10
+      pick_trial: true
   - name: tg9801_gripper
     path: ./primitives/tg9801_gripper
     config:
@@ -66,6 +67,7 @@ primitive:
       max_force_percent: 50
       motion_enabled: true
       position_control_enabled: false
+      pick_trial: true
   - name: orbbec_camera
     path: ./primitives/orbbec_camera
     config:
@@ -81,23 +83,38 @@ primitive:
       max_frame_age_s: 3.0
       expected_camera_key: e6d4e0b7fed362438a82f61c38f66937ed3dbf49feac4a95a3e73f17eee4d120
 
-skill:
-  - name: nova2_grasp
-    path: ./skills/nova2_grasp
+service:
+  - name: object_detect
+    path: ./services/object_detect
     config:
-      calibration_path: ../../config/grasp/calibration.json
-      ready_pose_path: ../../config/grasp/ready_pose.json
-      place_locations_path: ../../config/grasp/place_locations.json
+      workcell_path: config/manipulation/workcell.yaml
       camera_provider_id: orbbec_camera
-      camera_max_frame_age_s: 3.0
       backend: vlm
-      approach_height_mm: 200.0
-      motion_timeout_s: 305.0
-      velocity_percent: 20
-      gripper_speed: 300
-      force_percent: 20
-      vertical_tolerance_deg: 2.0
-      max_calibration_error_mm: 20.0
-      jaw_axis_offset_deg: -45.0
-      jaw_alignment_confirmed: true
+      max_frame_age_s: 3.0
+      vlm_timeout_s: 30.0
+      min_confidence: 0.5
       yolo_model_path: ""
+      yolo_class_aliases_json: "{}"
+  - name: grasp_planning
+    path: ./services/grasp_planning
+    config:
+      workcell_path: config/manipulation/workcell.yaml
+      profiles_path: config/manipulation/grasp_profiles.yaml
+      default_profile_id: tabletop
+  - name: manipulation
+    path: ./services/manipulation
+    config:
+      arm_provider_id: nova2_arm
+      workcell_path: config/manipulation/workcell.yaml
+skill:
+  - name: pick
+    path: ./skills/pick
+    config:
+      object_detect_provider_id: object_detect
+      grasp_planning_provider_id: grasp_planning
+      manipulation_provider_id: manipulation
+      end_effector_provider_id: tg9801_gripper
+      workcell_path: config/manipulation/workcell.yaml
+      profiles_path: config/manipulation/grasp_profiles.yaml
+      default_profile_id: tabletop
+      task_state_path: skills/pick/rbnx-build/data/operations.json

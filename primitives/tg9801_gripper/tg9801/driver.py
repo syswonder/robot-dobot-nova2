@@ -20,10 +20,12 @@ provider = Primitive(id="robonix.primitive.hkv.tg9801.gripper", namespace="robon
 controller: Controller | None = None
 
 
-async def invoke(response_type, method, *args):
+async def invoke(response_type, method, *args, trial=False):
     try:
         if controller is None:
             raise RuntimeError("TG9801 provider not initialized")
+        if method in ("command", "parameters") and controller.config["pick_trial"] != trial:
+            raise RuntimeError("Gripper write path does not match the active deployment")
         result = await asyncio.to_thread(getattr(controller, method), *args)
         return response_type(ok=True, message="See result_json; command transmission is not completion",
                              result_json=json.dumps(result, ensure_ascii=False, allow_nan=False))
@@ -78,6 +80,31 @@ async def move_position(req: MovePosition_Request) -> MovePosition_Response:
 async def wait_for_state(req: WaitForState_Request) -> WaitForState_Response:
     """Poll TG9801 only, requiring 3 matching measured samples. condition=holding, idle, or not_moving; timeout_s=0 selects 5s, maximum 10s. Timeout does NOT stop or reverse jaws. idle/not_moving never proves full opening or successful grasp."""
     return await invoke(WaitForState_Response, "wait_for_state", req.condition, req.timeout_s or 5)
+
+
+@provider.mcp("robonix/primitive/gripper/state")
+async def pick_state(req: GetState_Request) -> GetState_Response:
+    return await invoke(GetState_Response, "pick_state")
+
+
+@provider.mcp("robonix/primitive/gripper/prepare")
+async def pick_prepare(req: GetState_Request) -> GetState_Response:
+    return await invoke(GetState_Response, "command", "open", trial=True)
+
+
+@provider.mcp("robonix/primitive/gripper/close_on_object")
+async def pick_close_on_object(req: GetState_Request) -> GetState_Response:
+    return await invoke(GetState_Response, "command", "grip", trial=True)
+
+
+@provider.mcp("robonix/primitive/gripper/release_object")
+async def pick_release_object(req: GetState_Request) -> GetState_Response:
+    return await invoke(GetState_Response, "command", "open", trial=True)
+
+
+@provider.mcp("robonix/primitive/gripper/tool_info")
+async def pick_tool_info(req: Info_Request) -> Info_Response:
+    return await invoke(Info_Response, "pick_capabilities")
 
 
 @provider.on_init

@@ -11,7 +11,7 @@ from .protocol import Link, LinkError
 DEFAULTS = dict(port="/dev/ttyUSB0", windows_port="", protocol="auto", baudrate=1000000,
                 device_id=1, timeout_s=.5, default_speed=300, default_force_percent=20,
                 max_speed=1500, max_force_percent=50, motion_enabled=True,
-                position_control_enabled=False, adaptive_status_scheme="modbus_manual")
+                position_control_enabled=False, adaptive_status_scheme="modbus_manual", pick_trial=False)
 
 
 def integer(name, value, low, high):
@@ -97,6 +97,17 @@ class Controller:
     def state(self):
         with self.lock:
             return self._state()
+
+    def pick_state(self):
+        raw = self.state()
+        faults = [name for name in ("error_flags", "write_fault") if raw[name]]
+        return {"moving": raw["moving"], "holding": raw["holding"], "faults": faults,
+                "sampled_at_unix_s": raw["sampled_at_unix_s"]}
+
+    def pick_capabilities(self):
+        return {"kind": "gripper", "standard_open": self.config["motion_enabled"],
+                "adaptive_close": self.config["motion_enabled"], "holding_feedback": True,
+                "stop_supported": False}
 
     def parameters(self, speed=0, force_percent=0):
         # Runtime defaults only. They do not change a held object's grip force.

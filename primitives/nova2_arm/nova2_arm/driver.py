@@ -8,6 +8,8 @@ from pathlib import Path
 from robonix_api import Err, Ok, Primitive
 
 from .controller import Controller
+from .pick_adapter import PickArm
+from nova2_mcp import PickExchange_Request, PickExchange_Response
 from .protocol import ControllerError
 from nova2_mcp import (
     GetState_Request, GetState_Response,
@@ -32,6 +34,8 @@ async def invoke(response_type, method, *args):
     try:
         if controller is None:
             raise ControllerError("Nova2 provider is not active")
+        if controller.config["pick_trial"] and method in ("move_joints", "move_pose", "move_quaternion"):
+            raise ControllerError("Pick trial owns motion; use the pick skill")
         result = await asyncio.to_thread(getattr(controller, method), *args)
         return response_type(ok=True, message="See result_json for measured state or motion status",
                              result_json=json.dumps(result, ensure_ascii=False, allow_nan=False))
@@ -103,6 +107,55 @@ async def forward_kinematics(req: ForwardKinematics_Request) -> ForwardKinematic
 async def inverse_kinematics(req: InverseKinematics_Request) -> InverseKinematics_Response:
     """Compute controller inverse kinematics for [X,Y,Z,Rx,Ry,Rz] in mm/degrees, User0/Tool0, selecting the solution nearest the actual current joints. Does not move or prove path clearance."""
     return await invoke(InverseKinematics_Response, "inverse_kinematics", req.pose_mm_deg)
+
+
+async def invoke_pick(response_type, method, raw=None):
+    try:
+        if controller is None:
+            raise ControllerError("Arm provider is not active")
+        if method in ("move_pose", "move_joints") and not controller.config["pick_trial"]:
+            raise ControllerError("Native trial motion is disabled in this deployment")
+        action = getattr(PickArm(controller), method)
+        args = () if raw is None else (json.loads(raw),)
+        result = await asyncio.to_thread(action, *args)
+        return response_type(ok=True, message="", result_json=json.dumps(result, allow_nan=False))
+    except Exception as error:
+        return response_type(ok=False, message=str(error), result_json="{}")
+
+
+@provider.mcp("robonix/primitive/arm/state")
+async def pick_state(req: GetState_Request) -> GetState_Response:
+    return await invoke_pick(GetState_Response, "state")
+
+
+@provider.mcp("robonix/primitive/arm/arm_capabilities")
+async def pick_arm_capabilities(req: GetState_Request) -> GetState_Response:
+    return await invoke_pick(GetState_Response, "capabilities")
+
+
+@provider.mcp("robonix/primitive/arm/check_pose")
+async def pick_check_pose(req: PickExchange_Request) -> PickExchange_Response:
+    return await invoke_pick(PickExchange_Response, "check_pose", req.request_json)
+
+
+@provider.mcp("robonix/primitive/arm/native_move_pose")
+async def pick_native_move_pose(req: PickExchange_Request) -> PickExchange_Response:
+    return await invoke_pick(PickExchange_Response, "move_pose", req.request_json)
+
+
+@provider.mcp("robonix/primitive/arm/native_move_joints")
+async def pick_native_move_joints(req: PickExchange_Request) -> PickExchange_Response:
+    return await invoke_pick(PickExchange_Response, "move_joints", req.request_json)
+
+
+@provider.mcp("robonix/primitive/arm/native_motion_status")
+async def pick_native_motion_status(req: PickExchange_Request) -> PickExchange_Response:
+    return await invoke_pick(PickExchange_Response, "status", req.request_json)
+
+
+@provider.mcp("robonix/primitive/arm/stop_motion")
+async def pick_stop_motion(req: Stop_Request) -> Stop_Response:
+    return await invoke_pick(Stop_Response, "stop")
 
 
 @provider.on_init

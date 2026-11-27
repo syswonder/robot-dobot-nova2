@@ -22,6 +22,7 @@ DEFAULTS = {
     "socket_timeout_s": 3.0, "feedback_timeout_s": 2.0, "motion_timeout_s": 120.0,
     "default_velocity_percent": 10, "max_velocity_percent": 20,
     "acceleration_percent": 10,
+    "pick_trial": False,
 }
 ACTIVE = {"PENDING", "RUNNING"}
 MODE_NAMES = {1: "initializing", 2: "brake_open", 3: "powered_off", 4: "disabled",
