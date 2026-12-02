@@ -1,4 +1,5 @@
 import base64
+import zlib
 import json
 from pathlib import Path
 import sys
@@ -48,6 +49,28 @@ class CameraTests(unittest.TestCase):
             c=self.camera(**config)
             with self.assertRaisesRegex(RuntimeError,'differ|serial mismatch'):c.start()
             self.assertIsNone(c.process)
+
+    def test_rgbd_pipe_returns_same_frame_intrinsics_and_metric_depth(self):
+        c = self.camera(rgbd_enabled=True)
+        c.start()
+        frame = c.rgbd_snapshot()
+        depth = frame['depth']
+        self.assertEqual(depth['frame_id'], frame['frame_id'])
+        self.assertEqual(depth['captured_at_unix_s'], frame['captured_at_unix_s'])
+        self.assertEqual(depth['unit'], 'm')
+        self.assertEqual(len(zlib.decompress(base64.b64decode(depth['data']))), 80*60*4)
+        self.assertEqual(frame['intrinsics'], metadata(c.config)['K'])
+        self.assertNotIn('rgbd', frame['metadata'])
+        self.assertTrue(c.camera_info()['depth_enabled'])
+
+    def test_rgb_only_and_missing_depth_cannot_return_rgbd(self):
+        c = self.camera()
+        c.start()
+        with self.assertRaisesRegex(RuntimeError, 'MISSING_CAPABILITY'):
+            c.rgbd_snapshot()
+        c = self.camera('missing_depth', rgbd_enabled=True)
+        with self.assertRaisesRegex(RuntimeError, 'did not provide depth'):
+            c.start()
 
     def test_wrong_image_mode_jpeg_or_length_never_activates(self):
         for mode in ('wrong_size','raw','bad_jpeg','bad_length','error'):

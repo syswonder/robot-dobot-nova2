@@ -1,0 +1,29 @@
+format: 1
+status: remote_releases
+services:
+  object_detect_for_arm:
+    package: robonix.service.object_detect_for_arm
+    version: 0.2.0
+    url: https://github.com/syswonder/service-object-detect-for-arm-rbnx.git
+    branch: v0.2.0
+    commit: cab5766f98036cde7c6f0b6f44b263ad4018497a
+  grasp_planning:
+    package: robonix.service.grasp_planning
+    version: 0.2.0
+    url: https://github.com/syswonder/service-grasp-planning-rbnx.git
+    branch: v0.2.0
+    commit: 3ac68fba81fc3a5304892752c6799fcb9cf4c260
+  arm_manipulation:
+    package: robonix.service.arm_manipulation
+    version: 0.2.0
+    url: https://github.com/syswonder/service-arm-manipulation-rbnx.git
+    branch: v0.2.0
+    commit: de0bd9375e0a975d27043150c1746de05051e099
+skills:
+  pick:
+    package: robonix.skill.pick
+    version: 0.2.0
+    url: https://github.com/syswonder/skill-pick-rbnx.git
+    branch: v0.2.0
+    commit: 1e603b7575428de32ba6e40604c31f22b56761f3
+primitives_path: primitives

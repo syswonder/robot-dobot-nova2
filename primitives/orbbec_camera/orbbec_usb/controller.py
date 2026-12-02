@@ -20,6 +20,7 @@ from . import wsl
 DEFAULTS = dict(backend='auto',serial_number='',color_width=1280,color_height=720,
                 color_format='MJPG',color_fps=10,publish_fps=8,jpeg_quality=88,
                 startup_timeout_s=30.,max_frame_age_s=3.,expected_camera_key='')
+DEFAULTS.update(rgbd_enabled=False, depth_width=640, depth_height=480, depth_fps=10, rgbd_max_skew_s=.03)
 
 
 def camera_key(meta):
@@ -38,10 +39,16 @@ class Controller:
         if c['backend'] not in ('auto','native','windows') or c['color_format'] not in ('MJPG','RGB','BGR','YUYV'):
             raise ValueError('Invalid camera backend or color format')
         for name, lo, hi in [('color_width',1,4096),('color_height',1,4096),('color_fps',1,120),
-                              ('publish_fps',1,30),('jpeg_quality',1,100)]:
+                              ('publish_fps',1,30),('jpeg_quality',1,100),
+                              ('depth_width',1,4096),('depth_height',1,4096),('depth_fps',1,120)]:
             v = c[name]
             if isinstance(v,bool) or not isinstance(v,int) or not lo <= v <= hi:
                 raise ValueError(f'{name} must be integer {lo}..{hi}')
+        if not isinstance(c['rgbd_enabled'], bool):
+            raise ValueError('rgbd_enabled must be boolean')
+        skew = c['rgbd_max_skew_s']
+        if isinstance(skew, bool) or not isinstance(skew, (float,int)) or not .001 <= skew <= .03:
+            raise ValueError('rgbd_max_skew_s must be 0.001..0.03 seconds')
         for name in ('startup_timeout_s','max_frame_age_s'):
             v = c[name]
             if isinstance(v,bool) or not isinstance(v,(float,int)) or not math.isfinite(v) or not .1 <= v <= 60:
@@ -120,7 +127,8 @@ class Controller:
                 magic = self._read_exact(4)
                 while magic != b'NCAM':magic = magic[1:]+self._read_exact(1)
                 size,jpeg_size = struct.unpack('<II',self._read_exact(8))
-                if not 0<size<=65536 or jpeg_size>10000000:raise RuntimeError('Invalid camera pipe frame length')
+                if not 0<size<=(24000000 if self.config['rgbd_enabled'] else 65536) or jpeg_size>10000000:
+                    raise RuntimeError('Invalid camera pipe frame length')
                 meta = json.loads(self._read_exact(size))
                 jpeg = self._read_exact(jpeg_size)
                 self._publish(meta,jpeg)
@@ -136,6 +144,8 @@ class Controller:
             raise ValueError('SDK camera resolution mismatch')
         if meta.get('processing')!='undistorted_color_same_K_v1' or not meta.get('K') or not meta.get('D'):
             raise ValueError('SDK worker must provide undistorted image and intrinsics')
+        if c['rgbd_enabled'] and 'rgbd' not in meta:
+            raise ValueError('Synchronized RGB-D acquisition did not provide depth')
         if c['serial_number'] and meta.get('serial')!=c['serial_number']:
             raise ValueError('Camera serial mismatch')
         key = camera_key(meta)
@@ -163,21 +173,34 @@ class Controller:
             try:
                 f = self.frame()
                 return dict(connected=True,error='',frame_id=f['frame_id'],camera_key=f['camera_key'],
-                            age_s=f['age_s'],metadata=f['metadata'],source='orbbec_sdk_usb')
+                            age_s=f['age_s'],metadata={k:v for k,v in f['metadata'].items() if k!='rgbd'},
+                            source='orbbec_sdk_usb')
             except RuntimeError as error:
                 return dict(connected=False,error=str(error),source='orbbec_sdk_usb')
 
     def snapshot(self):
         f = self.frame()
-        return dict(frame_id=f['frame_id'],camera_key=f['camera_key'],metadata=f['metadata'],
+        return dict(frame_id=f['frame_id'],camera_key=f['camera_key'],
+                    metadata={k:v for k,v in f['metadata'].items() if k!='rgbd'},
                     captured_at_unix_s=f['metadata'].get('captured_at'),age_s=f['age_s'],
                     received_at_unix_s=f['received_at_unix_s'],mime_type='image/jpeg',
                     jpeg_base64=base64.b64encode(f['jpeg']).decode('ascii'))
 
+    def rgbd_snapshot(self):
+        with self.condition:
+            f = self.frame()
+            if not self.config['rgbd_enabled'] or 'rgbd' not in f['metadata']:
+                raise RuntimeError('MISSING_CAPABILITY: enable aligned RGB-D acquisition first')
+            data = self.snapshot()
+            data.update(depth=f['metadata']['rgbd'] | dict(frame_id=f['frame_id']),
+                        intrinsics=f['metadata']['K'], processing='rectified_color_optical_z')
+            return data
+
     def camera_info(self):
         f = self.frame()
-        return dict(camera_key=f['camera_key'],metadata=f['metadata'],
-                    pixel_coordinates='undistorted color, same K, original resolution',depth_enabled=False)
+        return dict(camera_key=f['camera_key'],metadata={k:v for k,v in f['metadata'].items() if k!='rgbd'},
+                    pixel_coordinates='undistorted color, same K, original resolution',
+                    depth_enabled=self.config['rgbd_enabled'])
 
     def _close(self):
         self.stopping = True

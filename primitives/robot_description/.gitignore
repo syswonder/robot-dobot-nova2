@@ -1,0 +1,14 @@
+rbnx-build/
+rbnx-boot/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.local.json
+*.log
+.pytest_cache/
+.ruff_cache/
+Log/
+logs/
+.venv/

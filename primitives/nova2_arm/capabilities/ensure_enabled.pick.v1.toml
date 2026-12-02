@@ -1,0 +1,12 @@
+# Optional local arm extension; not yet part of the core arm contract set.
+[contract]
+id = "robonix/primitive/arm/ensure_enabled"
+version = "1"
+kind = "primitive"
+idl = "pick_pilot/srv/Empty.srv"
+
+[mode]
+type = "rpc"
+
+[semantics]
+user_invocable = false

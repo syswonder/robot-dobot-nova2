@@ -131,6 +131,11 @@ class Controller:
             s.update(mode_name=MODE_NAMES.get(s["mode"], "unknown"), robot_ip=self.config["robot_ip"], protocol=self.config["protocol"],
                      fault=self._fault, motion=self.motion_status(""), user=0, tool=0,
                      joint_limits_deg=self._limits)
+            # A teaching/non-TCP mode can reject Dashboard queries while fresh
+            # feedback remains available. This fallback is telemetry only.
+            if s["feedback_user"] == 0 and s["feedback_tool"] == 0:
+                s["pose_mm_deg"] = vector(s["tcp_pose_mm_deg"], 6, "feedback TCP pose")
+                s["pose_source"] = "feedback_user0_tool0"
             errors = []
             for name, args, kwargs, key, count in [
                 ("GetAngle", (), {}, "joints_deg", 6),
@@ -139,6 +144,8 @@ class Controller:
             ]:
                 try:
                     s[key] = numbers(self.dashboard.call(name, *args, **kwargs), count)
+                    if key == "pose_mm_deg":
+                        s["pose_source"] = "dashboard_user0_tool0"
                 except ControllerError as error:
                     errors.append(str(error))
             try:
@@ -255,7 +262,10 @@ class Controller:
                 self.dashboard.call("CP", 0)
             run_id = uuid.uuid4().hex
             run = {"run_id": run_id, "state": "PENDING", "kind": kind, "target": target,
-                   "motion": motion, "command_id": None, "message": "Submitting motion", "elapsed_s": 0.0}
+                   "motion": motion, "command_id": None, "message": "Submitting motion", "elapsed_s": 0.0,
+                   "start_pose_mm_deg": idle_state["tcp_pose_mm_deg"],
+                   "start_joints_deg": idle_state["joints_deg"],
+                   "observed_running": False, "maximum_joint_change_deg": 0.0}
             self._runs[run_id] = run
             self._current = run_id
             while len(self._runs) > 100:
@@ -314,6 +324,10 @@ class Controller:
                 run["elapsed_s"] = time.monotonic() - started
                 try:
                     s = self.feedback.snapshot()
+                    run["observed_running"] |= bool(s["running"] or s["mode"] == 7)
+                    run["maximum_joint_change_deg"] = max(
+                        run["maximum_joint_change_deg"],
+                        max(abs(a - b) for a, b in zip(s["joints_deg"], run["start_joints_deg"])))
                     if s["error"] or s["collision"] or not s["enabled"] or s["mode"] not in (5, 7):
                         raise ControllerError(f"Motion interrupted by robot mode {s['mode']}")
                     if run["elapsed_s"] > self.config["motion_timeout_s"]:
@@ -327,6 +341,22 @@ class Controller:
                         run.update(state="SUCCEEDED", message="Idle feedback and actual target verified" + ("; command ID matched" if self.config["protocol"] == "v4" else "; V3 has no command ID"))
                         return
                     if self._idle(s) and matched and run["elapsed_s"] > 2 and not reached:
+                        run["error_code"] = (
+                            "MOTION_NOT_STARTED" if not run["observed_running"]
+                            and run["maximum_joint_change_deg"] < .5
+                            else "TARGET_NOT_REACHED")
+                        run["diagnostics"] = {
+                            "observed_running": run["observed_running"],
+                            "maximum_joint_change_deg": run["maximum_joint_change_deg"],
+                            "start_pose_mm_deg": run["start_pose_mm_deg"],
+                            "last_pose_mm_deg": s["tcp_pose_mm_deg"],
+                            "target": run["target"], "mode": s["mode"],
+                            "hand_type": s["hand_type"],
+                        }
+                        if run["error_code"] == "MOTION_NOT_STARTED":
+                            raise ControllerError(
+                                "Motion acknowledged but no execution observed within 2 s; "
+                                "verify TCP/IP control mode, controller queue and external control ownership")
                         raise ControllerError("Controller became idle without reaching the target")
                 except (ControllerError, ValueError) as error:
                     reason = str(error)

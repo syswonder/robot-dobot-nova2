@@ -25,3 +25,6 @@ Log/
 *.zip
 .DS_Store
 Thumbs.db
+
+# Local user-provided design input; not part of the software distribution
+Robonix机械臂操作栈整改方案.pdf

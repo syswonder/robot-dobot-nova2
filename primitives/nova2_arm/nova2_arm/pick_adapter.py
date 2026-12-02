@@ -2,6 +2,7 @@
 import math
 
 from .controller import quaternion_to_euler, vector
+from .protocol import ControllerError
 
 
 class PickArm:
@@ -10,21 +11,45 @@ class PickArm:
 
     def state(self):
         state = self.controller.state()
+        if "pose_mm_deg" not in state or "quaternion_xyzw" not in state:
+            detail = "; ".join(state["dashboard_errors"]) or "no valid User0/Tool0 pose"
+            raise ControllerError(f"DEVICE_NOT_READY: TCP pose unavailable: {detail}")
         pose = {"frame_id": "base", "position_m": [n / 1000 for n in state["pose_mm_deg"][:3]],
                 "quaternion_xyzw": state["quaternion_xyzw"]}
         stationary = max(map(abs, state["joint_velocity_deg_s"])) <= 0.5 and not state["running"]
-        faults = [key for key in ("error", "collision", "paused", "fault", "dashboard_errors") if state[key]]
+        faults = [key for key in ("error", "collision", "paused") if state[key]]
+        if state["fault"]:
+            faults.append(state["fault"])
+        faults.extend(state["dashboard_errors"])
+        if state["mode"] not in (4, 5, 7):
+            faults.append(f"robot mode {state['mode']} ({state['mode_name']})")
         if state["feedback_user"] != 0 or state["feedback_tool"] != 0:
             faults.append("unexpected controller frame")
         return {"pose": pose, "stationary": stationary, "enabled": state["enabled"],
                 "ready": state["mode"] == 5 and stationary and not faults,
                 "faults": faults, "feedback_age_s": state["feedback_age_s"],
+                "mode": state["mode"], "mode_name": state["mode_name"],
+                "pose_source": state.get("pose_source", "dashboard_user0_tool0"),
                 "joints_rad": [math.radians(n) for n in state["joints_deg"]]}
 
     @staticmethod
     def capabilities():
         return {"native_joint_move": True, "native_pose_move": True, "native_linear_move": True,
-                "execute_trajectory": False, "stop": True, "frame_id": "base"}
+                "execute_trajectory": False, "stop": True, "ensure_enabled": True, "frame_id": "base"}
+
+    def enable(self):
+        state = self.state()
+        if state["faults"] or not state["stationary"]:
+            raise ControllerError("DEVICE_NOT_READY: enabling requires stationary, fault-free feedback")
+        if state["enabled"]:
+            if not state["ready"]:
+                raise ControllerError("DEVICE_NOT_READY: enabled arm is not ready")
+            return state
+        try:
+            self.controller.enable()
+            return self.state()
+        except ControllerError as error:
+            raise ControllerError(f"ENABLE_OUTCOME_UNKNOWN: enable was not confirmed: {error}") from error
 
     @staticmethod
     def parse_pose(pose):

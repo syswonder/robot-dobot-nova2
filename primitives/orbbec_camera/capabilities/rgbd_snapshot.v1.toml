@@ -1,0 +1,11 @@
+[contract]
+id = "robonix/primitive/camera/rgbd_snapshot"
+version = "1"
+kind = "primitive"
+idl = "rgbd/srv/Snapshot.srv"
+
+[mode]
+type = "rpc"
+
+[semantics]
+user_invocable = false

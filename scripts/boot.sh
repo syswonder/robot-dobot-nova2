@@ -2,6 +2,7 @@
 set -euo pipefail
 NOVA2_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$NOVA2_ROOT"
+export ROBONIX_PICK_CONFIG_ROOT="$NOVA2_ROOT"
 if [[ -f .env ]]; then
   set -a
   source .env

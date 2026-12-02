@@ -6,4 +6,3 @@ int32 velocity_percent
 bool ok
 string message
 string result_json
-

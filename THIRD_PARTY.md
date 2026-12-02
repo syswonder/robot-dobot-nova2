@@ -35,7 +35,7 @@
   layout. Its transport subclass replaces the upstream socket/reconnect code
   with bounded exchanges and never reconnects/replays a command automatically.
   SDK UI, demo execution and alarm-file loading are not used in either version.
-- `model/nova2.urdf` and `model/meshes/*.STL` come from
+- The files `model/nova2.urdf` and `model/meshes/*.STL` in the owning Nova2 deployment come from
   [Dobot-Arm/DOBOT_6Axis_ROS2_V4](https://github.com/Dobot-Arm/DOBOT_6Axis_ROS2_V4),
   commit `7807ef8fb31e8f86a76cd474a4a9cddffef6eca9` (MIT; `model/LICENSE`).
   The only URDF change is replacing ROS `package://` mesh paths with local
@@ -61,7 +61,7 @@ fallback or movement retry is performed.
 
 ## Visual grasping
 
-`skills/pick`, the grasping services and their shared implementation use MIT. Their capability grouping
+The separately deployed pick skill, grasping services and their private implementation modules use MIT. Their capability grouping
 and perception/action workflow were informed by the public Robonix packages
 [skill-qmzs-grasp-rbnx](https://github.com/syswonder/skill-qmzs-grasp-rbnx) and
 [skill-vertical-grasp-object-rbnx](https://github.com/syswonder/skill-vertical-grasp-object-rbnx)
@@ -72,6 +72,14 @@ Camera frames now come from the local SDK/USB primitive through Atlas/MCP, witho
 calibration service. The installed calibration JSON and coordinate convention are retained.
 
 ## Orbbec SDK USB primitive
+
+The RGB-D extension independently implements optical-depth backprojection,
+robust visible-surface fitting, and normal-aligned grasp candidates. The design
+references [service-grasp-geometry-rbnx](https://github.com/syswonder/service-grasp-geometry-rbnx)
+at `a02c12ac80d489ffed5d7dc7719b0a3db29f14f3` and
+[skill-pick-depth-grasp-rbnx](https://github.com/syswonder/skill-pick-depth-grasp-rbnx)
+at `6a84f50c5c5d35ff7ab2a9eb887a9d2ad53642b9`, both MulanPSL-2.0.
+Their source files, robot-specific IK, and SDK adapters are not bundled.
 
 `primitives/orbbec_camera` is a new MIT implementation. The lifecycle, validated-first-frame gate,
 continuous capture and on-demand snapshot design reference
@@ -88,3 +96,7 @@ separate `LocalAppData/Robonix-Nova2-Orbbec` directory and its installed version
 Runtime operation and future normal builds do not read or import the calibration service directory.
 SDK method signatures were checked against its installed `pyorbbecsdk.pyi` and official
 [Orbbec Python SDK](https://github.com/orbbec/pyorbbecsdk/tree/v2-main).
+
+## Standard gripper contracts
+
+Unmodified interface definitions from [syswonder/robonix](https://github.com/syswonder/robonix/tree/7a8296315ce23fbca78512e13bd730c77eeaeeeb/capabilities/primitive/gripper), commit `7a8296315ce23fbca78512e13bd730c77eeaeeeb`, are retained as producer-local IDLs with the original MulanPSL-2.0 license. Producer-local IDL copies are checked byte-for-byte. `LICENSE-CONTRACTS` is included with the corresponding device packages. Other original implementation code remains MIT. The optional snapshot RPC uses a distinct contract and does not redefine the official state stream.

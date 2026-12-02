@@ -1,0 +1,17 @@
+manifestVersion: 1
+package:
+  name: robonix.primitive.robot_description
+  version: 0.2.0
+  description: Publish the deployment URDF and tool geometry.
+  tags:
+  - primitive
+  - robot_description
+  license: MIT
+  maintainers:
+  - Robonix Contributors
+build: bash scripts/build.sh
+start: bash scripts/start.sh
+capabilities:
+- name: robonix/primitive/robot_description/model
+  path: capabilities/model.v2.toml
+  transport: mcp

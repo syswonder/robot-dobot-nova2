@@ -1,11 +1,13 @@
 """Deterministic SDK pipe fixture; no USB or network access."""
 import argparse
+import base64
 import json
 import os
 import struct
 import sys
 import threading
 import time
+import zlib
 
 import cv2
 import numpy as np
@@ -40,7 +42,13 @@ def main():
         return
     while not stopped.is_set():
         if a.mode!='silent':
-            header=json.dumps(m|dict(captured_at=time.time())).encode()
+            meta = m | dict(captured_at=time.time())
+            if c.get('rgbd_enabled') and a.mode != 'missing_depth':
+                depth = np.full((c['color_height'], c['color_width']), .75, '<f4')
+                meta['rgbd'] = dict(encoding='zlib-f32le',
+                                   data=base64.b64encode(zlib.compress(depth.tobytes())).decode(),
+                                   unit='m', aligned_to='color', captured_at_unix_s=meta['captured_at'])
+            header=json.dumps(meta).encode()
             sys.stdout.buffer.write(b'NCAM'+struct.pack('<II',len(header),len(jpeg))+header+jpeg)
             sys.stdout.buffer.flush()
         if a.mode in ('once','exit'):

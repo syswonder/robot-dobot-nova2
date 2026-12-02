@@ -2,127 +2,141 @@
 
 [English](README.en.md) | 简体中文
 
-通过 `rbnx chat` 查询 Nova2 六轴状态、控制 TG-9801 夹爪，以及用 Orbbec 相机完成固定高度的视觉抓取和定点放置。机械臂使用 TCP/IP，夹爪使用主机 USB–RS485，相机使用 Orbbec SDK。运行无需 ROS 2 或 Docker。
+通过 `rbnx chat` 查询和使能 Nova2，控制 TG-9801 夹爪，并用 Orbbec 相机完成视觉抓取、保持夹持和定点放置。机械臂使用 TCP/IP，夹爪使用主机 USB–RS485，相机使用 SDK/USB。Nova2 当前部署不要求 ROS 2 或 Docker。
 
 ![Dobot Nova2](assets/robot.jpg)
 
-默认部署使用通用 `pick` 技能，以及独立的目标检测、抓取规划和运动服务。
+## 目录与依赖
 
-## 1. 准备环境
+`0.2.0` 将机器人部署与四个独立的远程通用包分开：
 
-本部署在 Ubuntu 22.04 x86-64 的 WSL2 环境中验证，Robonix 版本为 `1.1.0-beta.1`，机械臂固件为 `3.5.8.5`，使用 Dobot V3 协议。相机和夹爪原语也提供原生 Linux 接入方式。
-
-安装 [Robonix](https://github.com/syswonder/robonix/tree/v1.1.0-beta.1) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。已有 Robonix CLI 和源码的用户可先运行下面的环境检查。若需要从源码安装，在 PATH 中已有 Rust、Cargo 和 uv 的环境下执行：
-
-```bash
-sudo apt install build-essential pkg-config libssl-dev git curl libasound2-dev
-git clone --recursive --branch v1.1.0-beta.1 https://github.com/syswonder/robonix.git
-cd robonix
-make install
+```text
+~/robot-dobot-nova2/
+├── robonix_manifest.yaml    本体、系统组件及服务绑定
+├── primitives/             nova2_arm、tg9801_gripper、orbbec_camera、robot_description
+├── config/                 实际工位、标定、准备位、地点与抓取 profile
+├── model/                  Nova2 URDF 与网格
+└── rbnx-boot/cache/         首次 build/boot 自动克隆四个远程包（不提交 Git）
 ```
 
-确认 `rbnx`、`robonix-codegen` 和系统组件在 PATH 上。若源码路径没有登记，从 Robonix 源码目录运行 `rbnx setup "$PWD"`。
+四个共享包已发布到 syswonder，清单通过 `url` 与 `branch: v0.2.0` 固定引用。首次 `rbnx boot` 自动克隆并构建，无需同级 `robonix-manipulation` 目录。每个包独立构建；机器人原语、工位、模型仍由本体持有。[components.lock.yaml](components.lock.yaml) 记录 URL、标签和实际提交。
+
+| 通用包 | 源码仓库 |
+|---|---|
+| 目标检测 | [service-object-detect-for-arm-rbnx](https://github.com/syswonder/service-object-detect-for-arm-rbnx) |
+| 抓取规划 | [service-grasp-planning-rbnx](https://github.com/syswonder/service-grasp-planning-rbnx) |
+| 机械臂运动 | [service-arm-manipulation-rbnx](https://github.com/syswonder/service-arm-manipulation-rbnx) |
+| 抓取技能 | [skill-pick-rbnx](https://github.com/syswonder/skill-pick-rbnx) |
+
+[配置说明](docs/CONFIGURATION.md) · [架构与接口](docs/ARCHITECTURE.md) · [验证记录](docs/VERIFICATION.md)
+
+## 环境准备
+
+验证环境为 Ubuntu 22.04 x86-64 / WSL2、Robonix `1.1.0-beta.1`、Dobot 固件 `3.5.8.5`。机械臂使用 V3 协议。需要已安装 Robonix CLI、系统组件、`robonix-codegen` 和 `uv`：
 
 ```bash
 rbnx --version
 rbnx path robonix-api
 uv python install 3.11
+git clone https://github.com/syswonder/robot-dobot-nova2.git ~/robot-dobot-nova2
+cd ~/robot-dobot-nova2
+cp .env.example .env  # 已有 .env 时不要覆盖
 ```
 
-## 2. 连接硬件并填写配置
+在 `.env` 填写 `VLM_BASE_URL`、`VLM_API_KEY`、`VLM_MODEL`，使用支持图像输入的 OpenAI 兼容模型。实际相机图像会发送到所配模型端点。依赖安装在各包的独立虚拟环境中。
+
+修改 [robonix_manifest.yaml](robonix_manifest.yaml)：
+
+| 组件 | 配置与接线 |
+|---|---|
+| `nova2_arm` | 控制盒切换为 TCP/IP 二次开发模式；当前 IP `192.168.5.1`，主机需在同网段。V3 端口为 29999/30003/30004 |
+| `tg9801_gripper` | 115200、Modbus ID 1；WSL 当前使用 Windows `COM3`。原生 Linux 清空 `windows_port`，并设置实际 `port`，推荐 `/dev/serial/by-id/...` |
+| `orbbec_camera` | 核对序列号、颜色采集模式与 `expected_camera_key`；退出占用 USB 的标定程序/Viewer。默认读取颜色图，不强制启用深度 |
+| `robot_description` | 发布本部署的 URDF。当前裸臂模型没有完整夹爪/工位碰撞几何，因此 `collision_model_complete: false` |
+| 三个服务、`pick` | 通过远程 URL 和 v0.2.0 标签绑定；工位参数从本部署的 `config/` 读取 |
+
+WSL 使用 Windows USB/串口管道，需能执行 `powershell.exe`。相机构建脚本在 `%LOCALAPPDATA%\Robonix-Nova2-Orbbec` 创建私有 SDK 环境。原生 Linux 下按 Orbbec 官方规则配置 USB 权限，并授予串口访问权限。
+
+## 一键启动
 
 ```bash
-git clone https://github.com/Chenyantt/robot-dobot-nova2.git
-cd robot-dobot-nova2
-cp .env.example .env
-```
-
-在 `.env` 填写 `VLM_BASE_URL`、`VLM_API_KEY` 和 `VLM_MODEL`。URL 使用 OpenAI 兼容的 API 基址，例如 `https://your-model-provider.example/v1`。视觉抓取默认复用这套模型配置，模型须接收图片。模型调用会将当前相机图像发送到所配端点。
-
-按设备实际情况修改 [robonix_manifest.yaml](robonix_manifest.yaml)：
-
-| 实例 | 上线前核对 |
-| --- | --- |
-| `nova2_arm` | 控制盒启用 TCP/IP 二次开发模式。主机网口配置为同网段，例如 `192.168.5.100/24`，控制器默认 `192.168.5.1`。WSL 中也要能访问控制器。当前使用 V3 的 29999、30003、30004 端口。 |
-| `tg9801_gripper` | 核对 USB–RS485 端口、设备地址和波特率。当前为 Modbus RTU、115200、ID 1，WSL 用 `windows_port: COM3`。原生 Linux 将 `windows_port` 设为 `""`，将 `port` 指向实际设备路径，并授予用户串口访问权限。 |
-| `orbbec_camera` | 当前为 Gemini 336L、1280×720 MJPG、10 fps。核对 `serial_number`、采集模式和 `expected_camera_key`。只有一个相机时，可将 `serial_number` 留空让 SDK 选取。启动前退出占用相机的标定程序或 Orbbec Viewer。 |
-| `pick` | 首次在新工位使用时，按下文更新标定、准备位、放置点和夹爪方向。 |
-
-WSL2 下相机直接连接 Windows USB，夹爪连接 Windows COM 口。构建脚本会在 `%LOCALAPPDATA%\Robonix-Nova2-Orbbec` 准备私有 Windows SDK 环境。请确保 WSL 能找到 `powershell.exe`。原生 Linux 下，SDK 在包自己的 Python 环境中运行，按设备安装 Orbbec USB 权限规则。各原语的细项见 [机械臂](primitives/nova2_arm/config.spec)、[夹爪](primitives/tg9801_gripper/config.spec)、[相机](primitives/orbbec_camera/config.spec) 和 [抓取](skills/pick/CAPABILITY.md)。
-
-### 新工位的抓取配置
-
-`config/grasp/` 中的数值来自已调试的工位。换相机、安装位置、工具、桌面高度或机器人后，应重新采集或示教对应的数据：
-
-- [calibration.json](config/grasp/calibration.json) 是 `nova2-planar-handeye-v1` 标定导出，含去畸变图像的 `camera_key`、像素到 User0 XY 的映射、有效多边形、首点抓取高度 `z_mm`。用标定程序重新导出后，将相机配置的 `expected_camera_key` 更新为新导出的值。独立标定程序需在本体停止后使用，完成导出并退出后再启动本体。
-- [ready_pose.json](config/grasp/ready_pose.json) 保存示教准备位。使用 User0/Tool0，从同一次机械臂状态读取六轴角和末端位姿，分别填写 `joints_deg` 与 `pose_mm_deg`。准备位的 Z 至少应达到 `z_mm + approach_height_mm`。
-- [workcell.yaml](config/manipulation/workcell.yaml) 配置准备位、标定文件、放置点文件、工作区和速度上限。
-- [grasp_profiles.yaml](config/manipulation/grasp_profiles.yaml) 配置待夹高度、水平和垂直移动速度及夹爪闭合轴偏置。当前待夹高度为 200 mm，通用移动为 15%，垂直段为 10%，闭合轴偏置为 −45°。更换夹爪后，核对偏置并设置 `jaw_alignment_confirmed`。
-- [place_locations.json](config/grasp/place_locations.json) 的键是地点名。`xy_mm` 是 User0 的 XY，`release_height_mm` 是相对标定 `z_mm` 的释放高度。白盒子示例设为平面上方 150 mm。
-
-修改配置后重启部署。
-
-## 3. 启动与使用
-
-```bash
+cd ~/robot-dobot-nova2
 ./scripts/boot.sh
 ```
 
-脚本读取本目录的 `.env`，再启动 Atlas、Executor、Soma、Pilot、Liaison 与清单中配置的包。首次启动会构建缺少的包。也可以先执行 `rbnx build -f robonix_manifest.yaml` 检查构建，或在已导出模型变量的终端直接运行 `rbnx boot`。
+脚本读取 `.env` 并运行 `rbnx boot`；缺少构建时自动构建，启动相机、夹爪、机械臂、三个服务及 Chat 系统组件。无需单独启动标定相机服务。已导出模型环境变量时，也可在本目录直接执行 `rbnx boot --no-update-check`。
 
-等待机械臂、夹爪、相机进入 `ACTIVE`。技能按需激活，初始可显示 `INACTIVE`。启动时只建立硬件连接和读取反馈。另开终端运行：
+看到各原语已启动后，另开终端：
 
 ```bash
 rbnx caps -v
-rbnx tools
 rbnx chat
 ```
 
-可以先用这些语句检查能力和现场状态：
+启动只连接设备和读取状态，不自动使能或移动。技能可能按需激活。
 
-> 查询机械臂、夹爪和相机状态，仅报告反馈。
+## 人工测试建议
 
-> 查询通用 `pick` 技能的最近一次操作状态。
+按顺序下发，等上一操作明确完成后继续：
 
-> 如果机械臂空闲且无故障，先使能。用通用 `pick` 技能抓取绿色积木，确认夹持后保持在抓取点正上方。
+> 查询机械臂、夹爪和相机状态，不移动。
+>
+> 张开夹爪，确认动作结束后再闭合夹爪；机械臂不要移动。
+>
+> 使能机械臂。（可选；当前 Nova2 的 pick 已配置为仅在未使能时自动使能。）
+>
+> 抓取绿色积木。（按当前默认配置：自动放到白盒子，再回准备位。）
+>
+> 抓取绿色积木，抬升后保持夹持，不放下、不回准备位。
+>
+> 查询刚才的抓取操作状态，报告实际夹持是否确认。
+>
+> 把手里的物体放到白盒子。
+>
+> 回到 home 准备位。
 
-> 将已夹住的积木放到配置中的“白盒子”，确认释放后使用 `home` 回准备位。
+当前 `pick.config` 已开启 `auto_place: true`、`default_place_destination: 白盒子`、`auto_home: true`。普通“抓取苹果”会由一个 pick 任务完成抓取、默认放置、归位，无需再追加 place/home；白色盒子是白盒子的别名。只抓不放或自定义地点时，Pilot 用 `completion_mode: manual` 覆盖自动动作，再顺序调用明确要求的 place/home；其他地点先用 `pick.destinations` 查询。需要停止时说“取消当前抓取任务”，并确认终态。
 
-`pick`、`place` 和 `home` 返回操作 ID。用 `status` 查询是否已完成，用 `cancel` 取消当前任务。抓取确认夹稳后原地抬升，放置在配置的高度释放。当前使用固定 Z 与控制器端点逆解，运动状态通过实测反馈确认。
+自动放置/回位配置和四种组合行为见 [CONFIGURATION.md](docs/CONFIGURATION.md#自动放置与自动回位)。未到观察位时会先移动到配置的观察位。当前工作区沿用已示教的准备位和白盒子坐标；换工位应更新标定、TCP、工具方向及地点，不复用旧几何数据。
 
-默认模式由抓取栈管理运动和夹爪开合。读取状态、使能、失能与机械臂停止仍可单独调用。若要通过原语直接移动机械臂或开合夹爪，应使用独立的手动部署，移除抓取技能和三个服务，并将机械臂和夹爪配置中的 `pick_trial` 都设为 `false`。
-
-可选 YOLO 后端要求 OBB 权重。在部署清单的 `object_detect` 配置中将 `backend` 改为 `yolo` 并填写 `yolo_model_path`。安装依赖和完整命令见 [抓取使用手册](docs/NOVA2_PICK.md)。
-
-在启动终端按 Ctrl+C，或在本体目录运行 `rbnx shutdown` 停止部署。日志在 `rbnx-boot/logs/`。
-
-## 4. 排查与验证
-
-- **机械臂反馈超时**：检查控制盒 TCP/IP 模式、主机和 WSL 路由、控制器 IP，以及是否有其他客户端占用控制连接。
-- **夹爪无法激活**：检查 COM 号或 Linux 串口权限、RS485 接线、波特率和设备地址。驱动会在启动时校验设备读回的位置和状态。
-- **相机无法激活**：检查 USB 是否被占用、当前型号支持的分辨率和帧率，以及标定指纹是否匹配。查看 `primitives/orbbec_camera/rbnx-build/camera-worker.log`。
-- **WSL 报 `Exec format error`**：夹爪及相机驱动会尝试 WSL 的 Windows 启动器。若仍失败，检查 Windows 互操作和可执行文件是否可用。
-
-代码与配置的本地验证可在无真机环境运行。构建后执行：
+不使用模型的查询与调用：
 
 ```bash
-rbnx validate primitives/nova2_arm
-rbnx validate primitives/tg9801_gripper
-rbnx validate primitives/orbbec_camera
-rbnx validate skills/pick
-skills/pick/rbnx-build/venv/bin/python tests/smoke_pick.py
+primitives/nova2_arm/rbnx-build/venv/bin/python scripts/check_runtime.py
+primitives/nova2_arm/rbnx-build/venv/bin/python scripts/check_camera.py
+primitives/nova2_arm/rbnx-build/venv/bin/python scripts/check_gripper.py
+# 诊断脚本使用本体机械臂原语的私有环境，不依赖同级源码目录
+primitives/nova2_arm/rbnx-build/venv/bin/python scripts/check_grasp.py --action status
 ```
 
-## 目录结构与许可证
+## 关键配置
 
-```text
-robonix_manifest.yaml  整机清单及目录元数据
-soma.yaml, model/      本体描述、URDF 和网格
-primitives/            Nova2、TG-9801 和 Orbbec 原语
-skills/pick/           抓取与放置编排
-services/             目标检测、抓取规划与运动执行
-config/               标定与工位配置
-scripts/, tests/      启动、诊断与回归工具
+| 内容 | 文件 |
+|---|---|
+| 本体连接、provider、检测后端 | [robonix_manifest.yaml](robonix_manifest.yaml) |
+| 准备位、标定路径、地点、工作区、最大速度 | [workcell.yaml](config/manipulation/workcell.yaml) |
+| 接近高度、速度、方向偏置、验证和恢复 | [grasp_profiles.yaml](config/manipulation/grasp_profiles.yaml) |
+| 平面像素映射和抓取高度 | [calibration.json](config/grasp/calibration.json) |
+| 准备关节位及末端位姿 | [ready_pose.json](config/grasp/ready_pose.json) |
+| 白盒子等命名地点与释放高度 | [place_locations.json](config/grasp/place_locations.json) |
+
+当前 profile：固定平面、垂直抓取、相对待夹高度 200 mm、通用速度 15%、接近/撤离速度 10%、安装角偏置 −45°。默认只验证设备反馈，不自动重试。运动后端是控制器原生运动，检查等级为 `endpoint_only`，没有宣称环境避障。
+
+通用源码还提供水平、RGB-D、腕部相机、灵巧手和分阶段手型配置。切换这些能力需要相应设备原语、模型与标定；完整模型未准备好时不要将本体改成 `model_trajectory`。
+
+## 关闭及故障定位
+
+```bash
+rbnx shutdown -f robonix_manifest.yaml
 ```
 
-整机和自有代码使用 [MIT](LICENSE)，随附 SDK、网格和串口桥接的来源及单独授权见 [THIRD_PARTY.md](THIRD_PARTY.md)。包结构参考 [Robonix 软件包与部署清单规范](https://book.robonix.ai/integration-guide/packaging-spec)。
+Ctrl+C 也可正常退出。日志在 `rbnx-boot/logs/`，抓取记录在 `rbnx-boot/pick/operations.json`。
+
+- 有状态但无动作：核对控制模式、使能和控制器告警。
+- 相机失败：核对占用、采集模式和标定指纹；相机工作进程日志位于相机包的 `primitives/orbbec_camera/rbnx-build/`。
+- 夹爪状态无效：核对端口、A/B、独立电源与协议反馈；不要仅凭位置推断夹住。
+- 没有可行候选：检查工作区、安装方向、标定及模型限制；状态中保留各候选拒绝原因。
+
+本次改造使用离线协议回归和 MuJoCo 验证；没有为测试移动真机。详细结果在共享工作区的验收文档中。
+
+当前 `pick.config.auto_enable_arm: true`：已使能时跳过使能，未使能且静止无故障时才调用一次原语。共享技能默认关闭该策略，换本体通过配置选择。修改后重启本体，并使用新的 request_id 发起任务。

@@ -47,3 +47,7 @@ The actual controller speed override can further reduce speed. Startup leaves
 existing payload, User/Tool definitions and controller settings untouched.
 Shutdown requests Stop only for motion owned by this provider; it does not
 automatically disable or move home. Do not run another controller concurrently.
+
+## Optional arm/ensure_enabled extension
+
+`robonix/primitive/arm/ensure_enabled` uses an empty request and returns measured arm state in result_json. `arm_capabilities.ensure_enabled=true` advertises it. It refuses faults, nonstationary feedback and incompatible modes; an already-ready enabled arm returns without another EnableRobot. It otherwise calls the configured SDK enable once and verifies feedback. It does not move, power on, clear faults, leave drag mode or change control modes. This is a local optional extension pending core review.

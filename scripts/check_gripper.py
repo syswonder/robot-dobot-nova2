@@ -16,10 +16,15 @@ import robonix_contracts_pb2_grpc
 
 
 def call_gripper(name, args=None, executor="127.0.0.1:50061", timeout=20):
+    standard = name in ("info", "open", "grip")
+    args = args or {}
+    if name == "open": args = {"relative_speed": 0.0, **args}
+    if name == "grip": args = {"relative_speed": 0.0, "relative_effort": 0.0, "expected_object_width_valid": False, "expected_object_width_m": 0.0, **args}
+    prefix = "robonix/primitive/gripper/" if standard else "robonix/primitive/tg9801/"
     ident = "gripper-" + uuid.uuid4().hex
     leaf = pilot_pb2.RtdlNode(node_kind=2, op_id=name, description="TG9801 " + name,
         call=pilot_pb2.CapabilityCall(call_id=name, provider_id="tg9801_gripper",
-            contract_id="robonix/primitive/tg9801/" + name, args_json=json.dumps(args or {})))
+            contract_id=prefix + name, args_json=json.dumps(args or {})))
     plan = pilot_pb2.Plan(plan_id=ident, session_id=ident, round=1, root_index=0, nodes=[leaf])
     with grpc.insecure_channel(executor) as channel:
         for event in robonix_contracts_pb2_grpc.RobonixSystemExecutorExecuteStub(channel).Execute(plan, timeout=timeout):
@@ -31,7 +36,7 @@ def call_gripper(name, args=None, executor="127.0.0.1:50061", timeout=20):
             response = json.loads(result.output)
             if not response.get("ok"):
                 raise RuntimeError(response.get("message", str(response)))
-            return json.loads(response["result_json"])
+            return json.loads(response["result_json"]) if "result_json" in response else response
     raise RuntimeError("Executor returned no gripper tool result")
 
 

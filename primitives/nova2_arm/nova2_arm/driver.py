@@ -11,6 +11,7 @@ from .controller import Controller
 from .pick_adapter import PickArm
 from nova2_mcp import PickExchange_Request, PickExchange_Response
 from .protocol import ControllerError
+from pick_pilot_mcp import Empty_Request, Empty_Response
 from nova2_mcp import (
     GetState_Request, GetState_Response,
     Enable_Request, Enable_Response,
@@ -123,7 +124,7 @@ async def invoke_pick(response_type, method, raw=None):
         return response_type(ok=False, message=str(error), result_json="{}")
 
 
-@provider.mcp("robonix/primitive/arm/state")
+@provider.mcp("robonix/primitive/arm/state_snapshot")
 async def pick_state(req: GetState_Request) -> GetState_Response:
     return await invoke_pick(GetState_Response, "state")
 
@@ -131,6 +132,12 @@ async def pick_state(req: GetState_Request) -> GetState_Response:
 @provider.mcp("robonix/primitive/arm/arm_capabilities")
 async def pick_arm_capabilities(req: GetState_Request) -> GetState_Response:
     return await invoke_pick(GetState_Response, "capabilities")
+
+
+@provider.mcp("robonix/primitive/arm/ensure_enabled")
+async def arm_ensure_enabled(req: Empty_Request) -> Empty_Response:
+    """Enable once using existing controller settings; return measured readiness. No motion, alarm clearing or mode switching."""
+    return await invoke_pick(Empty_Response, "enable")
 
 
 @provider.mcp("robonix/primitive/arm/check_pose")

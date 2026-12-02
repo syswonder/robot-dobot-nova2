@@ -2,7 +2,7 @@
 id = "robonix/primitive/arm/native_motion_status"
 version = "1"
 kind = "primitive"
-idl = "nova2/srv/PickExchange.srv"
+idl = "pick_pilot/srv/Exchange.srv"
 
 [mode]
 type = "rpc"

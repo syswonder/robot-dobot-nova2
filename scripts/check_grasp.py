@@ -10,13 +10,13 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'skills/pick/rbnx-build/codegen/proto_gen'))
+sys.path.insert(0, str(ROOT / 'primitives/nova2_arm/rbnx-build/codegen/proto_gen'))
 import grpc
 import pilot_pb2
 import robonix_contracts_pb2_grpc
 
 
-def call_grasp(name, args=None, executor="127.0.0.1:50061", timeout=90):
+def call_grasp(name, args=None, executor="127.0.0.1:50061", timeout=600):
     ident = "nova2-grasp-"+uuid.uuid4().hex
     leaf = pilot_pb2.RtdlNode(node_kind=2, op_id=name, description="Nova2 grasp "+name,
         call=pilot_pb2.CapabilityCall(call_id=ident, provider_id="pick",
@@ -39,14 +39,14 @@ def call_grasp(name, args=None, executor="127.0.0.1:50061", timeout=90):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--executor', default='127.0.0.1:50061')
-    parser.add_argument('--action', default='status', choices=('status', 'pick', 'place', 'home', 'cancel'))
+    parser.add_argument('--action', default='status', choices=('status', 'destinations', 'pick', 'place', 'home', 'cancel'))
     parser.add_argument('--args', default='{}', help='JSON tool arguments; explicit actions may move hardware')
-    parser.add_argument('--wait', action='store_true', help='Poll an accepted asynchronous task; no automatic retry')
+    parser.add_argument('--wait', action='store_true', help='Wait for diagnostic cancellation to settle; Executor already waits for pick/place/home')
     args = parser.parse_args()
     payload = json.loads(args.args)
     if args.action in ('status', 'cancel'):
         payload.setdefault('operation_id', '')
-    else:
+    elif args.action != 'destinations':
         payload.setdefault('request_id', uuid.uuid4().hex)
         if args.action == 'home':
             payload.setdefault('pose_name', '')

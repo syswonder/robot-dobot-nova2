@@ -1,8 +1,8 @@
 [contract]
-id = "robonix/primitive/arm/state"
+id = "robonix/primitive/arm/state_snapshot"
 version = "1"
 kind = "primitive"
-idl = "nova2/srv/GetState.srv"
+idl = "pick_pilot/srv/Empty.srv"
 
 [mode]
 type = "rpc"

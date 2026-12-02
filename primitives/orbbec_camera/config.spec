@@ -10,3 +10,8 @@ config:
   startup_timeout_s: {type: float, default: 30.0, description: Activation waits for first valid frame 0.1..60 seconds.}
   max_frame_age_s: {type: float, default: 3.0, description: Refuse stale frame after 0.1..60 seconds.}
   expected_camera_key: {type: string, default: "", description: Optional pin to camera_key from accepted calibration; mismatches fail activation.}
+  rgbd_enabled: {type: bool, default: false, description: Enable synchronized depth registered to color for depth_geometry.}
+  depth_width: {type: int, default: 640, description: SDK depth stream width before registration.}
+  depth_height: {type: int, default: 480, description: SDK depth stream height before registration.}
+  depth_fps: {type: int, default: 10, description: SDK depth stream fps; select a mode supported by the camera.}
+  rgbd_max_skew_s: {type: float, default: 0.03, description: Maximum RGB/depth device timestamp difference in seconds.}

@@ -1,0 +1,56 @@
+# Local implementation contracts; submit to the core contract review before catalog replacement.
+schema_version: manipulation.v2
+units: {position: m, joint_position: rad_or_m_as_declared_by_model, angle: rad, time: s}
+quaternion_order: xyzw
+pose_fields: [frame_id, position_m, quaternion_xyzw]
+observation:
+  required: [observation_id, frame_id, camera_provider_id, camera_key, calibration_id, capture_stamp, image_size, depth_valid]
+  capture_time_uncertainty_s: 'bounded worker/consumer clock offset; use capture_stamp minus uncertainty for not_before and expiry checks'
+  rgbd: 'same exposure, rectified RGB and registered optical-Z depth; meters'
+  wrist: 'T_base_camera = T_base_tool(exposure) * T_tool_camera; max timestamp skew 30 ms'
+detection:
+  spatial_output: [position_base_m, position_frame_id]
+  geometry: [flat_top, side_pair, bbox]
+candidate:
+  required: [candidate_id, score, grasp_pose, pregrasp_pose, retreat_pose, approach_direction, end_effector_action, observation_id, calibration_id, valid_until]
+  segments: {approach: 'ordered pose/path list', retreat: 'ordered pose/path list'}
+  action_kinds: [gripper, hand]
+motion:
+  backends: [native_pose, model_trajectory]
+  checks: [endpoint_only, sampled_collision]
+  trajectory: 'JointTrajectory fields joint_names, points; stop-to-stop quintics; actual completion feedback'
+  limitation: 'Sampled collision checks are not continuous collision proofs. Native backend does not supply collision checking.'
+hand:
+  commands: 'Existing standard hand/info and hand/move_joint; normalized named axes'
+  feedback: 'Existing hand/state_joint ROS stream, or optional state_joint_snapshot RPC extension'
+  evidence: [contact, joint_bands]
+errors:
+  never_retry: [DEVICE_FAULT, OUTCOME_UNKNOWN, STOP_UNCONFIRMED, STALE_FEEDBACK, INVALID_CONFIG]
+  configurable_retry: [TARGET_NOT_FOUND, NO_GRASP_CANDIDATE, STALE_OBSERVATION, HOLD_NOT_CONFIRMED, VISUAL_VERIFICATION_FAILED]
+
+gripper:
+  commands: "Official gripper/info/open/grip; unsupported move/stop are not declared"
+  feedback: "Official ROS gripper/state or distinct optional state_snapshot RPC"
+  force_and_width: "Unknown bounds stay invalid; relative settings are not measured newtons"
+
+arm_readiness:
+  optional_primitive: robonix/primitive/arm/ensure_enabled
+  advertisement: 'arm_capabilities.ensure_enabled=true'
+  service: robonix/service/arm_manipulation/ensure_ready
+  policy: 'Only when disabled, configured auto_enable and stationary/fault-free; one request, then measured readiness verification. Already-ready arms skip enabling.'
+  status: 'Local optional extension pending core review.'
+
+skill_async:
+  actions: [pick, place, home]
+  subcontracts: ['<action>/status', '<action>/cancel']
+  top_level_response: [ok, message, result_json, run_id, state, detail]
+  identity: 'run_id equals persistent operation_id; legacy operation_id queries accepted'
+  executor_state_mapping: {QUEUED: PENDING, CANCELING: RUNNING, OUTCOME_UNKNOWN: FAILED}
+  detail: 'Original task state/history/result remain in result_json; unknown outcomes block sequences'
+  composition: 'Configured automatic follow-ups share one operation; custom workflows use completion_mode=manual and Pilot sequences. Executor waits for full completion.'
+  destination_query: 'robonix/skill/pick/destinations returns configured names, aliases, release rules and automatic_actions'
+  destination_aliases: 'Deployment skill.config mapping to canonical workcell names'
+  optional_request_field: 'pick/place completion_mode: configured (default/empty) or manual'
+  automatic_configuration: [auto_place, default_place_destination, auto_home]
+  permission: 'auto_home without auto_place requires selected profile allow_home_with_object=true before pick starts'
+  result: 'holding=RELEASED after automatic placement; auto_place_completed/auto_home_completed, final_pose and completed_steps record actual progress'

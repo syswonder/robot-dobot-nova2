@@ -2,7 +2,7 @@
 id = "robonix/primitive/arm/stop_motion"
 version = "1"
 kind = "primitive"
-idl = "nova2/srv/Stop.srv"
+idl = "pick_pilot/srv/Empty.srv"
 
 [mode]
 type = "rpc"

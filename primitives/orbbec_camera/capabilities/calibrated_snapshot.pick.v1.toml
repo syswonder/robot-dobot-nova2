@@ -2,7 +2,7 @@
 id = "robonix/primitive/camera/calibrated_snapshot"
 version = "1"
 kind = "primitive"
-idl = "orbbec_usb/srv/Snapshot.srv"
+idl = "pick_pilot/srv/Empty.srv"
 
 [mode]
 type = "rpc"
